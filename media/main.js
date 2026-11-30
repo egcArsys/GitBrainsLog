@@ -534,7 +534,7 @@
     if (!selected || !indexByHash.has(selected)) {
       // El commit seleccionado ya no está (o no había): arriba del todo, en el HEAD o el primero
       if (refiltered) { listEl.scrollTop = 0; }
-      const first = view.find(c => headIds.has(c.hash)) || view[0];
+      const first = firstHeadInView() || view[0];
       select(first ? first.hash : null, { scroll: true });
     } else if (refiltered) {
       // Al poner o quitar un filtro, el foco se queda en el mismo commit, centrado
@@ -1036,9 +1036,7 @@
       const to = jump.getAttribute('data-jump');
       if (to && indexByHash.has(to)) {
         e.preventDefault();
-        listEl.focus();
-        select(to);
-        centerOn(to);
+        gotoCommit(to, { center: true });
         return;
       }
     }
@@ -1062,22 +1060,31 @@
   });
   listEl.addEventListener('contextmenu', e => {
     e.preventDefault();
-    const row = /** @type {HTMLElement} */ (e.target).closest('.row');
-    if (!row) { return; }
-    const hash = row.getAttribute('data-h');
     listEl.focus();
-    // Sobre una selección múltiple, el menú es el de varios commits
-    if (selSet.has(hash) && selectedCommits().length > 1) { showMenu(multiCommitMenu(selectedCommits()), e.clientX, e.clientY); return; }
-    select(hash);
-    const c = view[indexByHash.get(hash)];
-    if (c) { showMenu(commitMenu(c), e.clientX, e.clientY); }
+    const row = /** @type {HTMLElement} */ (e.target).closest('.row');
+    // En el hueco bajo los commits: solo Go to HEAD
+    if (!row) {
+      if (view.length) { showMenu([goHeadItem()], e.clientX, e.clientY); }
+      return;
+    }
+    const hash = row.getAttribute('data-h');
+    // Sobre una selección múltiple se queda (menú de varios commits); si no, se selecciona este
+    if (!(selSet.has(hash) && selectedCommits().length > 1)) { select(hash); }
+    showMenu(logMenu(), e.clientX, e.clientY);
   });
+  /**
+   * Menú del log para la selección actual: el de varios commits, el de uno o, sin
+   * selección, solo Go to HEAD. Lo usan el clic derecho, Shift+F10 y los atajos.
+   */
+  function logMenu() {
+    const many = selectedCommits();
+    if (many.length > 1) { return multiCommitMenu(many); }
+    if (selected && indexByHash.has(selected)) { return commitMenu(view[indexByHash.get(selected)]); }
+    return [goHeadItem()];
+  }
   listEl.addEventListener('keydown', e => {
     if (!view.length) { return; }
-    if (runShortcut(e, 'log', () => {
-      const many = selectedCommits();
-      return many.length > 1 ? multiCommitMenu(many) : selected && indexByHash.has(selected) ? commitMenu(view[indexByHash.get(selected)]) : [];
-    })) { return; }
+    if (runShortcut(e, 'log', logMenu)) { return; }
     let i = selected != null && indexByHash.has(selected) ? indexByHash.get(selected) : -1;
     const page = Math.max(1, Math.floor(listEl.clientHeight / ROW_H) - 1);
     if (e.key === 'ArrowDown') { i = Math.min(view.length - 1, i + 1); }
@@ -1095,11 +1102,10 @@
     else if (e.key === 'Home') { i = 0; }
     else if (e.key === 'End') { i = view.length - 1; }
     else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-      if (i < 0) { return; }
       e.preventDefault();
       const r = listEl.getBoundingClientRect();
-      const many = selectedCommits();
-      showMenu(many.length > 1 ? multiCommitMenu(many) : commitMenu(view[i]), r.left + 40, r.top + (i + 1) * ROW_H - listEl.scrollTop);
+      // Junto al commit seleccionado o, sin selección, arriba de la lista
+      showMenu(logMenu(), r.left + 40, r.top + (Math.max(i, 0) + 1) * ROW_H - listEl.scrollTop);
       return;
     }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
@@ -1892,8 +1898,28 @@
     if (b) { gotoCommit(b.getAttribute('data-goto')); }
   });
 
-  function gotoCommit(hash) {
-    if (indexByHash.has(hash)) { select(hash, { scroll: true }); listEl.focus(); }
+  /** Selecciona un commit de la lista y le da el foco; con opts.center lo centra (saltos lejanos). */
+  function gotoCommit(hash, opts = {}) {
+    if (!indexByHash.has(hash)) { return; }
+    select(hash, { scroll: !opts.center });
+    if (opts.center) { centerOn(hash); }
+    listEl.focus();
+  }
+  /** El primer commit de la lista que es el HEAD de algún repo. */
+  function firstHeadInView() { return view.find(c => headIds.has(c.hash)); }
+  /**
+   * Go to HEAD: selecciona y centra el commit del HEAD (el del repo indicado o, sin repo,
+   * el primero que aparece en el log). Desactivado si no está en la lista (filtros, búsqueda
+   * o aún sin cargar).
+   */
+  function goHeadItem(repo = null) {
+    const r = repo != null && data.repos[repo];
+    const hash = r ? r.head.hash : firstHeadInView()?.hash;
+    const on = indexByHash.has(hash);
+    return {
+      label: 'Go to HEAD' + (on ? '' : ' (not in the list)'), sc: 'log.goHead', disabled: !on,
+      act: () => gotoCommit(hash, { center: true }),
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -1935,6 +1961,7 @@
       { sep: true },
       { label: 'Go to Child Commit', key: '←', disabled: !child || !indexByHash.has(child), act: () => gotoCommit(child) },
       { label: 'Go to Parent Commit', key: '→', disabled: !parent, act: () => gotoCommit(parent) },
+      goHeadItem(c.repo),
     ]);
   }
 
@@ -1988,6 +2015,8 @@
       { label: `Squash ${n} Commits…${why}`, sc: 'log.squash', disabled: !rewritable, act: act('squash') },
       { label: `Fixup ${n} Commits${why}`, sc: 'log.fixup', disabled: !rewritable, act: act('fixup') },
       { label: `Drop ${n} Commits…${why}`, sc: 'log.drop', disabled: !rewritable, act: act('drop') },
+      { sep: true },
+      goHeadItem(one ? cs[0].repo : null),
     ]);
   }
 
@@ -2099,6 +2128,7 @@
     ['log.drop', 'Drop Commit(s)…'],
     ['log.newBranch', 'New Branch…'],
     ['log.newTag', 'New Tag…'],
+    ['log.goHead', 'Go to HEAD', 'Ctrl+H'],
     ['branches.checkout', 'Checkout'],
     ['branches.newBranchFrom', 'New Branch from…'],
     ['branches.favorite', 'Mark / Unmark as Favorite'],

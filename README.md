@@ -91,7 +91,7 @@ Una pestaña de ajustes organizada como la de JetBrains, con buscador: fuente y 
 | Dónde | Atajo |
 |---|---|
 | Abrir el panel | Alt+9 (Cmd+9 en macOS) |
-| Log | ↑/↓, PageUp/PageDown, ← hijo, → padre, Ctrl/Cmd+C copia el hash, Shift+F10 abre el menú |
+| Log | ↑/↓, PageUp/PageDown, ← hijo, → padre, Ctrl/Cmd+H va al HEAD, Ctrl/Cmd+C copia el hash, Shift+F10 abre el menú |
 | Árboles (ramas, archivos, cambios) | ↑/↓, ← →, Inicio/Fin, Enter, Shift+↑/↓ amplía la selección |
 | Caja de commit | Ctrl+Enter |
 | Visores de diferencias | F7 / Shift+F7 |
