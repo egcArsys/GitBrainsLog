@@ -1344,9 +1344,23 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
       }
 
       case 'newTag': {
+        // Como el diálogo New Tag de JetBrains: nombre y mensaje opcional. tag.gpgSign se lee
+        // mientras el usuario escribe; la firma la sigue decidiendo git con su configuración.
+        const signing = repo.git.run(['config', '--type=bool', 'tag.gpgSign']).then(v => v.trim() === 'true', () => false);
         const name = await this.askName(`New tag on ${short}`);
-        if (name) { return this.exec(repo, ['tag', name, hash]); }
-        return;
+        if (!name) { return; }
+        const sign = await signing;
+        const message = await vscode.window.showInputBox({
+          title: `New tag '${name}'`,
+          prompt: sign ? 'Message (optional). Leave empty to use the tag name; the tag is signed.'
+            : 'Message (optional). Leave empty for a lightweight tag.',
+        });
+        if (message === undefined) { return; }
+        // Un tag firmado necesita mensaje: si no lo hay, el nombre
+        const msg = message.trim() || (sign ? name : '');
+        const args = ['tag', name, hash];
+        if (msg) { args.splice(1, 0, '-m', msg); }
+        return this.exec(repo, args, sign ? `Creating signed tag '${name}'…` : undefined);
       }
     }
   }
