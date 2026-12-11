@@ -83,6 +83,7 @@
   // Repos que puso en Paths el doble clic en una rama de solo algunos repos (para quitarlos con ella)
   let branchRoots = null;
   let detailsTimer = 0;
+  let detailsReq = null;     // detalles pedidos: { hash, base } (base: el otro commit si se comparan dos)
   /** @type {any} */
   let settings = null;          // valores de jbGit.* (mensaje «settings», pestaña Settings)
   let settingsActs = [];        // acciones de las casillas y botones de la pestaña Settings, por índice
@@ -196,8 +197,10 @@
     switch (m.type) {
       case 'data': return onData(m);
       case 'details':
-        if (m.details && m.details.hash === selected) { details = m.details; renderDetails(); }
-        else if (!m.details && m.hash === selected) { details = null; infoEl.innerHTML = `<div class="empty error">${esc(m.error)}</div>`; filesEl.innerHTML = ''; }
+        // Solo vale la respuesta a la última petición (un commit, o la pareja que se compara)
+        if (!detailsReq || m.hash !== detailsReq.hash || m.base !== detailsReq.base) { return; }
+        if (m.details) { details = m.details; renderDetails(); }
+        else { details = null; infoEl.innerHTML = `<div class="empty error">${esc(m.error)}</div>`; filesEl.innerHTML = ''; }
         return;
       case 'changes': return onChanges(m);
       case 'changePreview': return onChangePreview(m);
@@ -960,6 +963,11 @@
     ];
   }
 
+  /** Hash corto de un id del log («repo:hash»). */
+  function shortId(id) { return id.replace(/^\d+:/, '').slice(0, 8); }
+  /** Fecha larga de los detalles de un commit (con el nombre del mes, en 24 horas). */
+  function longDate(t) { return new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' }); }
+
   /**
    * Fecha de un commit con el formato del log (jbGit.dateFormat: absoluta, relativa o con el patrón
    * de jbGit.dateFormatPattern), o con el que se pase (la vista previa de Settings).
@@ -993,7 +1001,6 @@
 
   /** opts.multi: conserva selSet (selección múltiple); si no, la selección queda en este commit. */
   function select(hash, opts = {}) {
-    const changed = hash !== selected;
     selected = hash;
     if (!opts.multi) { selSet = new Set(hash ? [hash] : []); selAnchor = hash; }
     if (opts.scroll && hash != null && indexByHash.has(hash)) {
@@ -1003,12 +1010,27 @@
       else if (top + ROW_H > listEl.scrollTop + listEl.clientHeight) { listEl.scrollTop = top + ROW_H - listEl.clientHeight; }
     }
     renderRows(true);
-    if (!hash) { details = null; filesEl.innerHTML = ''; infoEl.innerHTML = ''; $('#details-title').textContent = ''; return; }
+    if (!hash) { detailsReq = null; details = null; filesEl.innerHTML = ''; infoEl.innerHTML = ''; $('#details-title').textContent = ''; return; }
+    const t = detailsTarget(hash);
+    const changed = !detailsReq || t.hash !== detailsReq.hash || t.base !== detailsReq.base;
     if (changed || opts.force) {
+      detailsReq = t;
       if (changed) { infoEl.innerHTML = '<div class="empty">Loading…</div>'; filesEl.innerHTML = ''; $('#details-title').textContent = ''; }
       clearTimeout(detailsTimer);
-      detailsTimer = setTimeout(() => vscode.postMessage({ type: 'selectCommit', hash }), changed ? 60 : 0);
+      detailsTimer = setTimeout(() => vscode.postMessage({ type: 'selectCommit', hash: t.hash, base: t.base }), changed ? 60 : 0);
     }
+  }
+
+  /**
+   * Qué se muestra en los detalles: con dos commits seleccionados del mismo repo, la diferencia
+   * entre ellos (base: el más antiguo de los dos en el log; hash: el más nuevo); si no, el commit.
+   */
+  function detailsTarget(hash) {
+    if (selSet.size === 2) {
+      const [a, b] = [...selSet].map(h => indexByHash.get(h)).sort((x, y) => x - y);
+      if (a != null && b != null && view[a].repo === view[b].repo) { return { hash: view[a].hash, base: view[b].hash }; }
+    }
+    return { hash, base: null };
   }
 
   /** Ctrl/Cmd+clic añade o quita un commit; Shift+clic (o Shift+flechas) selecciona el tramo desde el ancla. */
@@ -1622,7 +1644,7 @@
       const detached = data.repos.filter(x => x.included && x.head.hash && !x.head.branch);
       if (detached.length && !q) {
         const headCls = [selectedTreeKeys.has('HEAD') ? 'selected' : '', data.filterRef === 'HEAD' ? 'filtered' : ''].join(' ');
-        const at = detached.map(x => (data.multi ? `${x.name}: ` : '') + x.head.hash.replace(/^\d+:/, '').slice(0, 8)).join(', ');
+        const at = detached.map(x => (data.multi ? `${x.name}: ` : '') + shortId(x.head.hash)).join(', ');
         html += node(1, `<span class="twisty"></span><span class="ico-head">${ICON.head}</span><span class="label" title="HEAD is not on a branch">HEAD (detached at ${esc(at)})</span>`, 'data-key="HEAD" data-ref="HEAD"', headCls);
       }
       // La rama actual va arriba del todo, fuera de su carpeta y con su nombre completo
@@ -1814,29 +1836,44 @@
       }
     };
     walk(root, 1, '');
-    if (!d.files.length) { html += '<div class="empty">No file changes in this commit.</div>'; }
+    if (!d.files.length) { html += `<div class="empty">${d.compare ? 'No differences between these commits.' : 'No file changes in this commit.'}</div>`; }
     filesEl.innerHTML = html;
     applyPositions(filesEl);
     jbFileIcons.apply(filesEl);
 
-    // Mensaje y metadatos
+    infoEl.innerHTML = d.compare ? compareInfoHtml(d) : commitInfoHtml(d);
+  }
+
+  /** Mensaje y metadatos de un commit. */
+  function commitInfoHtml(d) {
     const lines = d.message.split('\n');
     const subject = lines.shift() || '';
     const body = lines.join('\n').replace(/^\n+/, '');
-    const when = t => new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' });
-    const short = id => id.replace(/^\d+:/, '').slice(0, 8);
-    const parentLinks = d.parents.map(p => `<button class="link-btn hash" data-goto="${p}">${short(p)}</button>`).join(', ');
+    const parentLinks = d.parents.map(p => `<button class="link-btn hash" data-goto="${p}">${shortId(p)}</button>`).join(', ');
     const refs = groupedRefs(d.hash);
-    infoEl.innerHTML =
-      `<p class="msg-subject">${esc(subject)}</p>` +
+    return `<p class="msg-subject">${esc(subject)}</p>` +
       (body ? `<p class="msg-body">${esc(body)}</p>` : '') +
       '<div class="meta">' +
       (data && data.multi ? `<div>Repository: ${esc(d.repoName)}</div>` : '') +
-      `<div><span class="hash">${short(d.hash)}</span> ${esc(d.author)} &lt;${esc(d.email)}&gt; on ${esc(when(d.time))}</div>` +
+      `<div><span class="hash">${shortId(d.hash)}</span> ${esc(d.author)} &lt;${esc(d.email)}&gt; on ${esc(longDate(d.time))}</div>` +
       (d.committer !== d.author || d.committerEmail !== d.email || Math.abs(d.commitTime - d.time) > 60
-        ? `<div>Committed by ${esc(d.committer)} on ${esc(when(d.commitTime))}</div>` : '') +
+        ? `<div>Committed by ${esc(d.committer)} on ${esc(longDate(d.commitTime))}</div>` : '') +
       (d.parents.length ? `<div>${d.parents.length > 1 ? 'Parents' : 'Parent'}: ${parentLinks}</div>` : '<div>Root commit</div>') +
       (refs.length ? `<div class="refs-line">${refs.map(r => `<span class="ref ${r.cls}">${r.icon}${esc(r.label)}</span>`).join('')}</div>` : '') +
+      '</div>';
+  }
+
+  /** Cabecera al comparar dos commits: de cuál a cuál va la diferencia (sus datos, de las filas del log). */
+  function compareInfoHtml(d) {
+    const line = (label, id) => {
+      const c = indexByHash.has(id) ? view[indexByHash.get(id)] : null;
+      return `<div class="cmp-commit"><span class="cmp-label">${label}</span><button class="link-btn hash" data-goto="${esc(id)}">${shortId(id)}</button> ` +
+        (c ? `<span class="cmp-subject">${esc(c.subject)}</span><div class="cmp-by">${esc(c.author)} on ${esc(longDate(c.time))}</div>` : '') + '</div>';
+    };
+    return `<p class="msg-subject">Changes between ${shortId(d.base)} and ${shortId(d.hash)}</p>` +
+      '<div class="meta">' +
+      (data && data.multi ? `<div>Repository: ${esc(d.repoName)}</div>` : '') +
+      line('From', d.base) + line('To', d.hash) +
       '</div>';
   }
 
@@ -1890,7 +1927,7 @@
 
   function openFileDiff(i) {
     if (!details) { return; }
-    vscode.postMessage({ type: 'openFileDiff', hash: details.hash, parent: details.parents[0] || null, file: details.files[i] });
+    vscode.postMessage({ type: 'openFileDiff', hash: details.hash, parent: (details.compare ? details.base : details.parents[0]) || null, file: details.files[i] });
   }
 
   infoEl.addEventListener('click', e => {
@@ -2066,7 +2103,7 @@
   function copyBranchNames() {
     let names = selectedRefs().map(r => r.name);
     if (!names.length && selectedTreeKeys.has('HEAD') && data) {
-      names = [...new Set(data.repos.filter(r => r.included).map(r => r.head.branch || r.head.hash.replace(/^\d+:/, '').slice(0, 8)))];
+      names = [...new Set(data.repos.filter(r => r.included).map(r => r.head.branch || shortId(r.head.hash)))];
     }
     copyText(names.join('\n'));
   }

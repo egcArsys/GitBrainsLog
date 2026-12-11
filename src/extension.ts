@@ -962,7 +962,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
         this.extraCommits += commitsPerPage(vscode.workspace.getConfiguration('jbGit'));
         return this.refresh();
       case 'selectCommit':
-        return this.sendDetails(m.hash);
+        return this.sendDetails(m.hash, m.base);
       case 'openFileDiff':
         return this.openCommitFileDiff(m.hash, m.parent ?? null, m.file as FileChange);
       case 'openFile': {
@@ -1044,17 +1044,30 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
     }
   }
 
-  private async sendDetails(id: string) {
+  /**
+   * Detalles para el panel del Log. Con baseId (dos commits seleccionados), los archivos que
+   * cambian de base (el más antiguo) a id. hash y base van arriba en la respuesta para que el
+   * webview la case con lo que pidió.
+   */
+  private async sendDetails(id: string, baseId?: string) {
     const d = this.decode(id);
     if (!d) { return; }
+    const reply = { hash: id, base: baseId || null };
     try {
+      if (baseId) {
+        const b = this.decode(baseId);
+        if (b?.repo !== d.repo) { throw new Error('Select two commits of the same repository to compare them.'); }
+        const files = await d.repo.git.getChangedFiles(b.hash, d.hash);
+        this.post({ type: 'details', ...reply, details: { compare: true, hash: id, base: baseId, files, repo: d.repo.idx, repoName: d.repo.name } });
+        return;
+      }
       const details = await d.repo.git.getCommitDetails(d.hash);
       this.post({
-        type: 'details',
+        type: 'details', ...reply,
         details: { ...details, sha: details.hash, hash: id, parents: details.parents.map(p => d.repo.id(p)), repo: d.repo.idx, repoName: d.repo.name },
       });
     } catch (e: any) {
-      this.post({ type: 'details', details: null, hash: id, error: e.message });
+      this.post({ type: 'details', ...reply, details: null, error: e.message });
     }
   }
 
