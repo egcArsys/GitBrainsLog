@@ -872,7 +872,11 @@
     return `<svg width="${w}" height="${ROW_H}" viewBox="0 0 ${w} ${ROW_H}"><g fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</g>${dot}${jumps}</svg>`;
   }
 
-  /** Agrupa "origin/main" + "main" en una sola etiqueta como hace JetBrains. */
+  /**
+   * Agrupa "origin/main" + "main" en una sola etiqueta como hace JetBrains. full: la rama a la
+   * que cambia Alt+clic (la local, si la etiqueta agrupa varias); sin él no hace nada (la rama
+   * actual, los tags y HEAD).
+   */
   function groupedRefs(hash) {
     const refs = refsByHash.get(hash) || [];
     const locals = refs.filter(r => r.type === 'local');
@@ -884,10 +888,10 @@
       const twins = remotes.filter(r => r.branch === l.name);
       twins.forEach(t => used.add(t.full));
       const label = twins.length ? `${twins.map(t => t.remote).join(' & ')} & ${l.name}` : l.name;
-      out.push({ cls: l.current ? 'local current' : 'local', label, icon: ICON.branch, color: l.current ? '' : treeIconColor(l) });
+      out.push({ cls: l.current ? 'local current' : 'local', label, icon: ICON.branch, color: l.current ? '' : treeIconColor(l), full: l.current ? '' : l.full });
     }
     for (const r of remotes) {
-      if (!used.has(r.full)) { out.push({ cls: 'remote', label: r.name, icon: ICON.branch, color: treeIconColor(r) }); }
+      if (!used.has(r.full)) { out.push({ cls: 'remote', label: r.name, icon: ICON.branch, color: treeIconColor(r), full: r.full }); }
     }
     for (const t of tags) { out.push({ cls: 'tag', label: t.name, icon: ICON.tag }); }
     if (detachedHeads.has(hash)) { out.unshift({ cls: 'local current', label: 'HEAD', icon: ICON.head }); }
@@ -907,9 +911,13 @@
     return `<span class="refs">${g.map(refHtml).join('')}</span>`;
   }
 
-  /** Una etiqueta del log; si no cabe se recorta con «…» y el nombre entero va en el tooltip. */
+  /**
+   * Una etiqueta del log; si no cabe se recorta con «…» y el nombre entero va en el tooltip.
+   * data-checkout: la rama a la que cambia Alt+clic (checkoutRefAt).
+   */
   function refHtml(r) {
-    return `<span class="ref ${r.cls}"${r.color ? ` data-rc="${esc(r.color)}"` : ''} title="${esc(r.label)}">${r.icon}<span class="ref-l">${esc(r.label)}</span></span>`;
+    const tip = r.label + (r.full ? `\n${IS_MAC ? 'Option' : 'Alt'}+Click to check out` : '');
+    return `<span class="ref ${r.cls}"${r.color ? ` data-rc="${esc(r.color)}"` : ''}${r.full ? ` data-checkout="${esc(r.full)}"` : ''} title="${esc(tip)}">${r.icon}<span class="ref-l">${esc(r.label)}</span></span>`;
   }
 
   /**
@@ -1130,7 +1138,42 @@
   listEl.addEventListener('scroll', () => requestAnimationFrame(() => renderRows()));
   new ResizeObserver(() => renderRows(true)).observe(listEl);
 
+  /** Rama de la etiqueta del log pulsada con Alt+clic, o null. Con Ctrl (AltGr en Windows), Cmd o Shift no cuenta. */
+  function checkoutRefAt(e) {
+    if (e.button !== 0 || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) { return null; }
+    const tag = e.target.closest('.ref[data-checkout]');
+    const row = tag && tag.closest('.row');
+    if (!row) { return null; }
+    const full = tag.getAttribute('data-checkout');
+    return (refsByHash.get(row.getAttribute('data-h')) || []).find(r => r.full === full) || null;
+  }
+
+  // VS Code no ve los clics del webview: al soltar Alt tras un Alt+clic cree que se ha pulsado Alt
+  // a solas y lleva el foco a la barra de menús (window.customMenuBarAltFocus). Si pasa, vuelve al
+  // log. El keyup no se le oculta: se quedaría con Alt por pulsado hasta la siguiente tecla.
+  let altClicked = false;
+  window.addEventListener('keydown', e => { if (!e.repeat) { altClicked = false; } }, true);
+  window.addEventListener('blur', () => { altClicked = false; });
+  window.addEventListener('keyup', e => {
+    if (!altClicked || e.key !== 'Alt') { return; }
+    altClicked = false;
+    // Con setTimeout: dentro del propio blur, el foco se va igualmente
+    const back = () => setTimeout(() => { window.focus(); listEl.focus(); }, 0);
+    window.addEventListener('blur', back, { once: true });
+    setTimeout(() => window.removeEventListener('blur', back), 300);
+  }, true);
+
   listEl.addEventListener('mousedown', e => {
+    // Alt+clic en la etiqueta de una rama: checkout, como en su menú (solo en el repo del commit)
+    const co = checkoutRefAt(e);
+    if (co) {
+      e.preventDefault();
+      listEl.focus();
+      altClicked = true;
+      // El segundo clic de un doble clic no lo repite
+      if (e.detail < 2) { post('branchAction', { action: 'checkout', ref: refPayload(co) }); }
+      return;
+    }
     // Flecha de una arista larga: salta al commit del otro extremo y lo centra
     const jump = /** @type {Element} */ (e.target).closest('.g-jump');
     if (jump) {

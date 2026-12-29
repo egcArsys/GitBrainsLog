@@ -38,7 +38,7 @@ o en VS Code: *Extensions ▸ ⋯ ▸ Install from VSIX…*
 - **Filtros** junto al buscador: *Branch*, *User*, *Date* y *Paths*. Se combinan y filtran en git, así que valen sobre todo el historial.
 - **Búsqueda** por mensaje, autor (nombre o correo) o el principio de un hash, sin distinguir mayúsculas. La hace git sobre **todo el historial** del log (la misma rama, filtros y repos), no solo sobre los commits cargados: no hace falta pulsar *Load more* para encontrarlo. Al borrar la búsqueda, el cursor se queda en el commit que hayas seleccionado, aunque sea más antiguo que lo cargado.
 - **Detalles** del commit seleccionado: archivos cambiados (doble clic abre el diff), mensaje completo, autor y padres enlazados.
-- **Menús contextuales** de commit (Cherry-Pick, Checkout Revision, Reset Current Branch to Here, Revert, Undo Commit, New Branch, New Tag, Create Patch…) y de rama (Checkout, Rebase, Merge, Update, Push, Rename, Delete, Compare…).
+- **Menús contextuales** de commit (Cherry-Pick, Checkout Revision, Reset Current Branch to Here, Revert, Undo Commit, New Branch, New Tag, Create Patch…) y de rama (Checkout, Rebase, Merge, Update, Push, Rename, Delete, Compare…). **Alt+clic** (Option+clic en macOS) en la etiqueta de una rama, en la lista de commits, hace checkout de ella.
 - **Varios commits a la vez**: Ctrl/Cmd+clic o Shift+clic; con dos seleccionados, los detalles muestran los archivos que cambian entre ellos y, con el clic derecho, *Cherry-Pick*, *Compare Versions*, *Squash*, *Fixup* y *Drop* (rebase interactivo sin salir de VS Code).
 - **Barra de acciones**: Fetch, Pull, Push, Merge…
 - El **ojo** (*View Options*) elige qué columnas ver y qué resaltar (tus commits, merges, rama actual).

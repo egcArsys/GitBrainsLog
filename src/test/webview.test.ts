@@ -1166,6 +1166,45 @@ describe('ir en el log al commit de una rama (goToTip)', () => {
   });
 });
 
+describe('Alt+clic en la etiqueta de una rama del log (checkout)', () => {
+  const ref = (type: string, name: string, extra = {}) => ({ type, name, full: `refs/${type === 'local' ? 'heads' : type === 'tag' ? 'tags' : 'remotes'}/${name}`, repos: [0], ...extra });
+  const remote = (r: string, branch: string) => ref('remote', `${r}/${branch}`, { remote: r, branch });
+  const refs = new Map([
+    ['a', [ref('local', 'main', { current: true }), remote('origin', 'main'), ref('tag', 'v1')]],
+    ['b', [ref('local', 'dev'), remote('origin', 'dev'), remote('upstream', 'x/y')]],
+  ]);
+  const fns = sandbox(MAIN, ['groupedRefs', 'refHtml', 'checkoutRefAt'], {
+    refsByHash: refs, detachedHeads: new Set(['a']), ICON: { branch: '', tag: '', head: '' }, treeIconColor: () => '', esc: ESC, IS_MAC: false,
+  });
+  /** Evento de ratón sobre una etiqueta (full) de la fila de un commit (hash). */
+  const ev = (hash: string, full: string | null, extra = {}) => {
+    const row = { getAttribute: () => hash };
+    const tag = full && { closest: () => row, getAttribute: () => full };
+    return { button: 0, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, target: { closest: () => tag }, ...extra };
+  };
+
+  test('la llevan las ramas que no son la actual; la agrupada, la local', () => {
+    const full = (h: string) => fns.groupedRefs(h).map((r: any) => [r.label, r.full || '']);
+    assert.deepEqual(full('a'), [['HEAD', ''], ['origin & main', ''], ['v1', '']]);
+    assert.deepEqual(full('b'), [['origin & dev', 'refs/heads/dev'], ['upstream/x/y', 'refs/remotes/upstream/x/y']]);
+  });
+
+  test('el tooltip lo indica solo donde se puede', () => {
+    const [head] = fns.groupedRefs('a');
+    assert.doesNotMatch(fns.refHtml(head), /data-checkout|check out/);
+    assert.match(fns.refHtml(fns.groupedRefs('b')[0]), /data-checkout="refs\/heads\/dev" title="origin &amp; dev\nAlt\+Click to check out"/);
+  });
+
+  test('solo con Alt y el botón izquierdo sobre una etiqueta', () => {
+    const at = (e: any) => fns.checkoutRefAt(e)?.name ?? null;
+    assert.equal(at(ev('b', 'refs/remotes/upstream/x/y')), 'upstream/x/y');
+    assert.equal(at(ev('b', null)), null);
+    for (const extra of [{ altKey: false }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 2 }]) {
+      assert.equal(at(ev('b', 'refs/heads/dev', extra)), null, JSON.stringify(extra));
+    }
+  });
+});
+
 describe('iconos del tema de iconos de VS Code en las filas de archivos', () => {
   const ICON = { file: '[file]', folder: '[folder]' };
   const asked: unknown[][] = [];
