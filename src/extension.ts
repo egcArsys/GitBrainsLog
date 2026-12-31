@@ -39,6 +39,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('jbGit.showHistory', (uri?: vscode.Uri) => provider.showHistoryForUri(uri)),
     vscode.commands.registerCommand('jbGit.openFile', (uri: vscode.Uri) => openWorkingCopy(uri)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => provider.init()),
+    statusBarButton(),
     watchFileIcons(),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('jbGit')) { provider.postSettings(); }
@@ -47,6 +48,17 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     provider
   );
+}
+
+/** Botón «Git Brains Log» de la barra de estado: lleva al Log, esté en el panel o en una pestaña. */
+function statusBarButton(): vscode.StatusBarItem {
+  const item = vscode.window.createStatusBarItem('jbGit.statusBar', vscode.StatusBarAlignment.Left, 0);
+  item.name = 'Git Brains Log';   // el del menú contextual de la barra, para ocultarlo
+  item.text = 'Git Brains Log';
+  item.tooltip = 'View Git Brains Log';
+  item.command = 'jbGit.focus';
+  item.show();
+  return item;
 }
 
 export function deactivate() { /* nada */ }

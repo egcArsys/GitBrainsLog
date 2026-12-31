@@ -25,7 +25,7 @@ o en VS Code: *Extensions ▸ ⋯ ▸ Install from VSIX…*
 ## Empezar
 
 1. Abre una carpeta con un repositorio Git (o con varios dentro).
-2. Pulsa **Alt+9** (**Cmd+9** en macOS), como en JetBrains, o ejecuta *Show Git Log*. También está el icono **Git Log** en el panel inferior.
+2. Pulsa **Alt+9** (**Cmd+9** en macOS), como en JetBrains, o ejecuta *Show Git Log*. También están el botón **Git Brains Log** de la barra de estado y el icono **Git Log** en el panel inferior.
 3. Cuatro pestañas, que se pueden reordenar arrastrándolas: **Local Changes**, **Stash**, **Log** y **Settings**.
 4. Para tenerlo más grande, los iconos de la barra del panel lo abren en una **pestaña del editor** o en una **ventana nueva** (útil con un segundo monitor). Mientras tanto el panel inferior muestra un aviso con *Move Back Here*; cerrar la pestaña también lo devuelve al panel.
 
@@ -90,7 +90,7 @@ Una pestaña de ajustes organizada como la de JetBrains, con buscador: fuente y 
 
 | Dónde | Atajo |
 |---|---|
-| Abrir el panel | Alt+9 (Cmd+9 en macOS) |
+| Abrir el panel | Alt+9 (Cmd+9 en macOS), o el botón *Git Brains Log* de la barra de estado |
 | Log | ↑/↓, PageUp/PageDown, ← hijo, → padre, Ctrl/Cmd+H va al HEAD, Ctrl/Cmd+C copia el hash, Shift+F10 abre el menú |
 | Árboles (ramas, archivos, cambios) | ↑/↓, ← →, Inicio/Fin, Enter, Shift+↑/↓ amplía la selección; en las ramas, Ctrl/Cmd+H va a su commit en el log |
 | Caja de commit | Ctrl+Enter |
