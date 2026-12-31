@@ -24,7 +24,8 @@
     "workspaceContains:.git",
     "workspaceContains:*/.git",
     "workspaceContains:*/*/.git",
-    "onWebviewPanel:jbGit.logEditor"
+    "onWebviewPanel:jbGit.logEditor",
+    "onStartupFinished"
   ],
   "main": "./out/extension.js",
   "contributes": {

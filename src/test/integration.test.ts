@@ -1289,3 +1289,19 @@ describe('iconos de archivos: el tema de iconos de VS Code llega a la página', 
     assert.equal(themes(p).length, before);
   });
 });
+
+describe('botón de la barra de estado (onRepos)', () => {
+  test('avisa de si hay repositorios, también desde una subcarpeta y al cambiar de carpetas', async () => {
+    const r = newRepo({ 'sub/d.txt': 'd1\n' });
+    const empty = tmpDir(); cleanup.push(() => rm(empty));
+    const p = await open(path.join(r.root, 'sub'));
+    const found: boolean[] = [];
+    p.provider.onRepos = (f: boolean) => { found.push(f); };
+    await p.provider.init();
+    stubState.folders = [empty];
+    await p.provider.init();
+    stubState.folders = [r.root];
+    await p.provider.init();
+    assert.deepEqual(found, [true, false, true]);
+  });
+});

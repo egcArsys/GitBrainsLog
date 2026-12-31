@@ -21,6 +21,8 @@ const SCHEME = 'jbgit';
 
 export function activate(context: vscode.ExtensionContext) {
   const provider = new GitLogViewProvider(context);
+  const button = statusBarButton();
+  provider.onRepos = found => { if (found) { button.show(); } else { button.hide(); } };
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(GitLogViewProvider.viewType, provider, {
@@ -39,7 +41,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('jbGit.showHistory', (uri?: vscode.Uri) => provider.showHistoryForUri(uri)),
     vscode.commands.registerCommand('jbGit.openFile', (uri: vscode.Uri) => openWorkingCopy(uri)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => provider.init()),
-    statusBarButton(),
+    button,
     watchFileIcons(),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('jbGit')) { provider.postSettings(); }
@@ -50,14 +52,13 @@ export function activate(context: vscode.ExtensionContext) {
   );
 }
 
-/** Botón «Git Brains Log» de la barra de estado: lleva al Log, esté en el panel o en una pestaña. */
+/** Botón «Git Brains Log» de la barra de estado: lleva al Log, esté en el panel o en una pestaña. Nace oculto: sale si hay repositorios. */
 function statusBarButton(): vscode.StatusBarItem {
   const item = vscode.window.createStatusBarItem('jbGit.statusBar', vscode.StatusBarAlignment.Left, 0);
   item.name = 'Git Brains Log';   // el del menú contextual de la barra, para ocultarlo
   item.text = 'Git Brains Log';
   item.tooltip = 'View Git Brains Log';
   item.command = 'jbGit.focus';
-  item.show();
   return item;
 }
 
@@ -212,6 +213,8 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
   private confirms = new Map<number, (r: any) => void>();
   private confirmSeq = 0;
   private repos: Repo[] = [];
+  /** Se llama tras cada búsqueda de repositorios, con si hay alguno (botón de la barra de estado). */
+  onRepos?: (found: boolean) => void;
   private changesTimer?: NodeJS.Timeout;
   private changesRunning?: Promise<void>;
   private changesAgain = false;
@@ -418,6 +421,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
       this.clearLogFilters();
     }
     this.updateDescription();
+    this.onRepos?.(this.repos.length > 0);
     if (!this.repos.length) { this.post({ type: 'noRepo' }); return; }
     return this.refresh();
   }
